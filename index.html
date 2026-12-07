@@ -83,6 +83,7 @@ h2{font-size:1.15rem;letter-spacing:-.02em}
     <div class="controls" role="group" aria-label="Uppspelning">
       <button class="control" id="play" type="button">Spela</button>
       <button class="control" id="restart" type="button">Börja om</button>
+      <button class="control" id="automatic" type="button" aria-pressed="false">Automatisk</button>
     </div>
     <div class="controls" role="group" aria-label="Bakgrundsmusik">
       <button class="control" id="music" type="button" aria-pressed="false">Musik av</button>
@@ -146,6 +147,7 @@ const trackShadow = byId('trackShadow');
 const ball = byId('ball');
 const spin = byId('spin');
 const play = byId('play');
+const automaticButton = byId('automatic');
 const sideButtons = Array.from(document.querySelectorAll('.side'));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let selected = 0;
@@ -165,6 +167,7 @@ let timerFrame = 0;
 let timerEnd = null;
 let timerLeft = exerciseDuration;
 let userPaused = false;
+let automatic = false;
 
 function drawHourglass(progress, flowing) {
   sand.clearRect(0, 0, 172, 388);
@@ -216,7 +219,8 @@ function updateHourglass(now) {
   if (timerLeft > 0) timerFrame = requestAnimationFrame(updateHourglass);
   else {
     timerEnd = null;
-    updatePlayButton();
+    if (automatic) advanceAutomatic();
+    else updatePlayButton();
   }
 }
 
@@ -272,6 +276,7 @@ function makeButton(group, index, pin) {
       '</span><span>' + group.name + '<small>' + group.region + '</small></span>';
   }
   button.addEventListener('click', () => {
+    setAutomatic(false);
     userPaused = false;
     select(index, side, !reducedMotion.matches);
     startHourglass();
@@ -328,8 +333,41 @@ function select(groupIndex, sideIndex, autoplay) {
   setPlaying(autoplay);
 }
 
+function setAutomatic(value) {
+  automatic = value;
+  automaticButton.setAttribute('aria-pressed', String(value));
+}
+
+function startAutomaticStep(groupIndex, sideIndex) {
+  userPaused = false;
+  select(groupIndex, sideIndex, !reducedMotion.matches);
+  startHourglass();
+}
+
+function advanceAutomatic() {
+  if (side === 0) startAutomaticStep(selected, 1);
+  else if (selected + 1 < groups.length) startAutomaticStep(selected + 1, 0);
+  else {
+    setAutomatic(false);
+    setPlaying(false);
+  }
+}
+
+automaticButton.addEventListener('click', () => {
+  if (automatic) {
+    setAutomatic(false);
+    userPaused = true;
+    pauseHourglass();
+    setPlaying(false);
+  } else {
+    setAutomatic(true);
+    startAutomaticStep(0, 0);
+  }
+});
+
 sideButtons.forEach((button, index) => button.addEventListener('click', () => {
   if (index === side) return;
+  setAutomatic(false);
   select(selected, index, !userPaused && !reducedMotion.matches);
   startHourglass(!userPaused);
 }));
@@ -367,7 +405,10 @@ document.querySelector('main').addEventListener('click', event => {
   startMusic();
 });
 
-byId('restart').addEventListener('click', () => select(selected, side, running));
+byId('restart').addEventListener('click', () => {
+  select(selected, side, running);
+  if (automatic) startHourglass(!userPaused);
+});
 reducedMotion.addEventListener('change', event => { if (event.matches) setPlaying(false); });
 select(0, 0, false);
 </script>
